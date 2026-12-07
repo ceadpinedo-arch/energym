@@ -2,6 +2,7 @@ import clavesRoutes from './routes/claves.js';
 import { sanitizar } from './middleware/sanitizar.js';
 import mpRoutes from './routes/mp.js';
 import kioscoRoutes from './routes/kiosco.js';
+import rangosRoutes from './routes/rangos.js';
 import { verificarActivo } from './middleware/activo.js';
 import express from 'express';
 import { iniciarCron } from './cron.js';
@@ -36,6 +37,7 @@ app.use('/api/estadisticas', estadisticasRoutes);
 app.use('/api/pagos', pagosRoutes);
 app.use('/api/gimnasio', gimnasioRoutes);
 app.use('/api/kiosco', kioscoRoutes);
+app.use('/api/rangos', rangosRoutes);
 app.use('/api/mp', mpRoutes);
 app.use('/api/claves', clavesRoutes);
 // Ruta de estado
