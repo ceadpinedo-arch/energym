@@ -204,3 +204,42 @@ model GimnasioFinanzas {
   gastosFijos Float    @default(0)
   actualizadoEn DateTime @updatedAt
 }
+
+model Publicacion {
+  id         String   @id @default(uuid())
+  gimnasioId String
+  usuarioId  String
+  tipo       String
+  texto      String?
+  fotos      String[]
+  series     Int?
+  volumen    Float?
+  oculta     Boolean  @default(false)
+  creadoEn   DateTime @default(now())
+  reacciones FeedReaccion[]
+  comentarios FeedComentario[]
+
+  @@index([gimnasioId, creadoEn])
+  @@index([usuarioId])
+}
+
+model FeedReaccion {
+  id            String      @id @default(uuid())
+  publicacionId String
+  publicacion   Publicacion @relation(fields: [publicacionId], references: [id], onDelete: Cascade)
+  usuarioId     String
+  creadoEn      DateTime    @default(now())
+
+  @@unique([publicacionId, usuarioId])
+}
+
+model FeedComentario {
+  id            String      @id @default(uuid())
+  publicacionId String
+  publicacion   Publicacion @relation(fields: [publicacionId], references: [id], onDelete: Cascade)
+  usuarioId     String
+  texto         String
+  creadoEn      DateTime    @default(now())
+
+  @@index([publicacionId])
+}
