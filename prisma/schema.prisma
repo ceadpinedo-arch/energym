@@ -80,6 +80,7 @@ model Usuario {
   pushTokens     PushToken[]
   pagos          Pago[]
   telefono     String?
+  fotoUrl String?
   planId  String?
   plan    PlanCuota? @relation(fields: [planId], references: [id], onDelete: SetNull)
 }
