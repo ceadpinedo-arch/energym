@@ -244,3 +244,15 @@ model FeedComentario {
 
   @@index([publicacionId])
 }
+
+model XpEvento {
+ id String @id @default(uuid())
+ usuarioId String
+ tipo String
+ puntos Int
+ clave String
+ creadoEn DateTime @default(now())
+
+ @@unique([usuarioId, tipo, clave])
+ @@index([usuarioId])
+}
