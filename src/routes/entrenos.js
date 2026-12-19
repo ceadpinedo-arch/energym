@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../prisma.js';
 import { requireAuth } from '../middleware/auth.js';
+import { XP_RECORD, registrarXp } from '../lib/xp.js';
 
 const router = Router();
 const ZONA = 'America/Argentina/Buenos_Aires';
@@ -29,7 +30,8 @@ router.post('/', requireAuth, async (req, res) => {
     const usuarioId = uid(req);
     const dia = hoyStr();
     for (const r of parsed.data.registros) {
-      await prisma.registro.upsert({
+      try { const prev = await prisma.registro.aggregate({ where: { usuarioId, ejercicioId: r.ejercicioId, dia: { not: dia } }, _max: { peso: true } }); const pm = prev._max.peso; if (pm && r.peso > pm) await registrarXp(usuarioId, 'RECORD', XP_RECORD, r.ejercicioId + ':' + dia); } catch (e) { console.error(e); }
+  	await prisma.registro.upsert({
         where: { usuarioId_ejercicioId_dia: { usuarioId, ejercicioId: r.ejercicioId, dia } },
         update: { peso: r.peso, series: r.series, repeticiones: r.repeticiones },
         create: { usuarioId, ejercicioId: r.ejercicioId, dia, peso: r.peso, series: r.series, repeticiones: r.repeticiones },
