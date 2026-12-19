@@ -81,6 +81,7 @@ model Usuario {
   pagos          Pago[]
   telefono     String?
   fotoUrl String?
+  nacimiento DateTime?
   planId  String?
   plan    PlanCuota? @relation(fields: [planId], references: [id], onDelete: SetNull)
 }

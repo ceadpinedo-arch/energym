@@ -27,6 +27,18 @@ function limitado(clave, max) {
   return lista.length > max;
 }
 
+function esCumple(nac) {
+  if (!nac) return false;
+  const n = new Date(nac);
+  if (isNaN(n.getTime())) return false;
+  const h = hoyAR().split('-');
+  const mes = n.getUTCMonth() + 1;
+  const dia = n.getUTCDate();
+  if (mes === Number(h[1]) && dia === Number(h[2])) return true;
+  const bisiesto = new Date(Date.UTC(Number(h[0]), 1, 29)).getUTCMonth() === 1;
+  return !bisiesto && mes === 2 && dia === 29 && Number(h[1]) === 2 && Number(h[2]) === 28;
+}
+
 function soloNum(v) {
   return String(v || '').split('').filter((c) => c >= '0' && c <= '9').join('');
 }
@@ -124,13 +136,13 @@ router.post('/checkin', async (req, res) => {
     const u = await prisma.usuario.findFirst({ where: { dni: dni, gimnasioId: g.id, rol: { in: ['SOCIO', 'ADMIN'] } } });
     if (!u) return res.json({ permitido: false, motivo: 'No encontramos ese DNI en este gimnasio.' });
     const nombre = String(u.nombre || '').trim().split(' ')[0];
-    if (u.estadoPago !== 'AL_DIA' || (u.vencimiento && u.vencimiento.getTime() < Date.now())) return res.json({ permitido: false, motivo: 'Cuota vencida', nombre: nombre, vencimiento: u.vencimiento ? u.vencimiento.toISOString() : null });
+    if (u.estadoPago !== 'AL_DIA' || (u.vencimiento && u.vencimiento.getTime() < Date.now())) return res.json({ permitido: false, motivo: 'Cuota vencida', nombre: nombre, nombreCompleto: String(u.nombre || '').trim(), fotoUrl: u.fotoUrl || null, vencimiento: u.vencimiento ? u.vencimiento.toISOString() : null });
     try {
       await prisma.asistencia.create({ data: tieneDia ? { usuarioId: u.id, dia: hoyAR() } : { usuarioId: u.id } });
     } catch (e) {
       if (!(e && e.code === 'P2002')) throw e;
     }
-    res.json({ permitido: true, nombre: nombre, vencimiento: u.vencimiento ? u.vencimiento.toISOString() : null, puertaFisica: !!g.puertaFisica });
+    res.json({ permitido: true, nombre: nombre, nombreCompleto: String(u.nombre || '').trim(), fotoUrl: u.fotoUrl || null, cumple: esCumple(u.nacimiento), vencimiento: u.vencimiento ? u.vencimiento.toISOString() : null, puertaFisica: !!g.puertaFisica });
   } catch (e) {
     console.error(e);
     res.status(500).json({ permitido: false, motivo: 'Error del servidor. Prob\u00e1 de nuevo.' });
