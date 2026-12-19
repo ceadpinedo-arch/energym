@@ -63,4 +63,46 @@ router.put('/foto', async (req, res) => {
   }
 });
 
+// Fecha de cumpleanos del socio (DD/MM/AAAA en la app)
+router.get('/nacimiento', async (req, res) => {
+  try {
+    const r = await prisma.$queryRawUnsafe('SELECT "nacimiento" AS n FROM "Usuario" WHERE id = $1 LIMIT 1', req.usuario.id);
+    const n = r && r[0] ? r[0].n : null;
+    let out = null;
+    if (n) {
+      const p = new Date(n).toISOString().slice(0, 10).split('-');
+      out = p[2] + '/' + p[1] + '/' + p[0];
+    }
+    res.json({ nacimiento: out });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Error' });
+  }
+});
+
+router.put('/nacimiento', async (req, res) => {
+  try {
+    const v = String((req.body && req.body.nacimiento) || '').trim();
+    let iso = null;
+    if (v) {
+      const m = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(v);
+      if (!m) return res.status(400).json({ error: 'Usa el formato DD/MM/AAAA' });
+      const d = parseInt(m[1], 10);
+      const mes = parseInt(m[2], 10);
+      const a = parseInt(m[3], 10);
+      const f = new Date(Date.UTC(a, mes - 1, d, 12, 0, 0));
+      if (a < 1900 || f.getTime() > Date.now() || f.getUTCDate() !== d || f.getUTCMonth() !== mes - 1) {
+        return res.status(400).json({ error: 'Fecha no valida' });
+      }
+      iso = m[3] + '-' + m[2] + '-' + m[1] + 'T12:00:00';
+    }
+    await prisma.$executeRawUnsafe('UPDATE "Usuario" SET "nacimiento" = $1::timestamp WHERE id = $2', iso, req.usuario.id);
+    res.json({ ok: true });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Error' });
+  }
+});
+
+
 export default router;

@@ -149,4 +149,47 @@ router.post('/checkin', async (req, res) => {
   }
 });
 
+// Color neon del pase de ingreso (por gimnasio)
+const COLORES_KIOSCO = ['cian', 'magenta', 'lima', 'naranja', 'violeta', 'menta'];
+
+router.get('/colorpublico', async (req, res) => {
+  const token = String(req.query.k || '');
+  if (token.length < 20) return res.json({ color: 'cian' });
+  try {
+    const r = await prisma.$queryRawUnsafe('SELECT "kioscoColor" AS c FROM "Gimnasio" WHERE "kioscoToken" = $1 LIMIT 1', token);
+    const c = r && r[0] ? r[0].c : null;
+    res.json({ color: COLORES_KIOSCO.indexOf(c) >= 0 ? c : 'cian' });
+  } catch (e) {
+    res.json({ color: 'cian' });
+  }
+});
+
+router.get('/color', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const gid = await gimnasioDe(req);
+    if (!gid) return res.status(404).json({ error: 'Sin gimnasio' });
+    const r = await prisma.$queryRawUnsafe('SELECT "kioscoColor" AS c FROM "Gimnasio" WHERE id = $1 LIMIT 1', gid);
+    const c = r && r[0] ? r[0].c : null;
+    res.json({ color: COLORES_KIOSCO.indexOf(c) >= 0 ? c : 'cian' });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Error' });
+  }
+});
+
+router.post('/color', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const gid = await gimnasioDe(req);
+    if (!gid) return res.status(404).json({ error: 'Sin gimnasio' });
+    const c = String((req.body && req.body.color) || '');
+    if (COLORES_KIOSCO.indexOf(c) < 0) return res.status(400).json({ error: 'Color no valido' });
+    await prisma.$executeRawUnsafe('UPDATE "Gimnasio" SET "kioscoColor" = $1 WHERE id = $2', c, gid);
+    res.json({ color: c });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Error' });
+  }
+});
+
+
 export default router;

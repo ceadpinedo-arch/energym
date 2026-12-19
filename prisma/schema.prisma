@@ -33,6 +33,7 @@ enum GrupoMuscular {
 }
 
 model Gimnasio {
+  kioscoColor String?
   id        String    @id @default(uuid())
   nombre    String    @default("Mi Gimnasio")
   logoUrl   String?
