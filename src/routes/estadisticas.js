@@ -34,8 +34,11 @@ function ultimosMeses(n, ahora) {
 
 const variacion = (a, b) => (b > 0 ? Math.round(((a - b) / b) * 100) : null);
 
-function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFijos, ahora }) {
-  const meses = ultimosMeses(12, ahora);
+function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFijos, ahora, desde, hasta, mesesN }) {
+  const dT = desde ? desde.getTime() : -Infinity;
+  const hT = hasta ? hasta.getTime() : Infinity;
+  const enRango = (f) => { const t = f.getTime(); return t >= dT && t < hT; };
+  const meses = ultimosMeses(mesesN || 12, ahora);
   const idx = {};
   meses.forEach((m, i) => { idx[m] = i; });
   const filas = meses.map((m) => ({ mes: m, altas: 0, activos: 0, visitas: 0, ingresos: 0, pagos: 0 }));
@@ -43,7 +46,7 @@ function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFij
 
   for (const s of socios) {
     const k = mesKey(s.creadoEn);
-    if (k in idx) filas[idx[k]].altas++;
+    if (k in idx && enRango(s.creadoEn)) filas[idx[k]].altas++;
   }
 
   const ultima = {};
@@ -53,12 +56,12 @@ function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFij
   for (const a of asistencias) {
     const k = mesKey(a.creadoEn);
     if (k in idx) {
-      filas[idx[k]].visitas++;
-      activosSet[idx[k]].add(a.usuarioId);
+      if (enRango(a.creadoEn)) filas[idx[k]].visitas++;
+      if (enRango(a.creadoEn)) activosSet[idx[k]].add(a.usuarioId);
     }
     const t = a.creadoEn.getTime();
     if (!ultima[a.usuarioId] || t > ultima[a.usuarioId]) ultima[a.usuarioId] = t;
-    if (t >= corte90) {
+    if (t >= corte90 && enRango(a.creadoEn)) {
       const l = local(a.creadoEn);
       porDia[(l.getUTCDay() + 6) % 7]++;
       const h = l.getUTCHours();
@@ -73,10 +76,10 @@ function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFij
   for (const p of pagos) {
     const k = mesKey(p.pagadoEn);
     if (k in idx) {
-      filas[idx[k]].ingresos += p.monto;
-      filas[idx[k]].pagos++;
+      if (enRango(p.pagadoEn)) filas[idx[k]].ingresos += p.monto;
+      if (enRango(p.pagadoEn)) filas[idx[k]].pagos++;
     }
-    if (p.pagadoEn.getTime() >= corte90) { total90 += p.monto; n90++; }
+    if (p.pagadoEn.getTime() >= corte90 && enRango(p.pagadoEn)) { total90 += p.monto; n90++; }
   }
 
   const sinVisita = (dias) => {
@@ -91,8 +94,12 @@ function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFij
     conteoPlanes[nombre].socios++;
   }
 
-  const actual = filas[filas.length - 1];
-  const anterior = filas[filas.length - 2];
+  const desdeMes = desde ? mesKey(desde) : null;
+  const hastaMes = hasta ? mesKey(new Date(hasta.getTime() - 1)) : null;
+  const visibles = filas.filter((f) => (!desdeMes || f.mes >= desdeMes) && (!hastaMes || f.mes <= hastaMes));
+  const actual = visibles.length ? visibles[visibles.length - 1] : filas[filas.length - 1];
+  const iAct = filas.indexOf(actual);
+  const anterior = iAct > 0 ? filas[iAct - 1] : { mes: '', altas: 0, activos: 0, visitas: 0, ingresos: 0, pagos: 0 };
   const l = local(ahora);
   const diaDelMes = l.getUTCDate();
   const diasDelMes = new Date(Date.UTC(l.getUTCFullYear(), l.getUTCMonth() + 1, 0)).getUTCDate();
@@ -112,6 +119,8 @@ function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFij
     };
   }
 
+  const parcial = !!desde && (anterior.mes + '-01') < desde.toISOString().slice(0, 10);
+  if (parcial) balance = null;
   const total = socios.length;
   const al = socios.filter((s) => s.estadoPago === 'AL_DIA').length;
   const ven = socios.filter((s) => s.estadoPago === 'VENCIDO').length;
@@ -123,9 +132,10 @@ function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFij
     cuotaBase: gimnasio ? gimnasio.cuota : null,
     hoy: { diaDelMes, diasDelMes },
     socios: { total, alDia: al, vencidos: ven, sinVenir14dias: sv14, sinVenir30dias: sv30, tasaActividad30dias: total ? Math.round(((total - sv30) / total) * 100) : null },
-    meses: filas,
+    meses: visibles.length ? visibles : filas,
+	filtro: { desde: desde ? desde.toISOString().slice(0, 10) : null, hasta: hasta ? new Date(hasta.getTime() - DIA_MS).toISOString().slice(0, 10) : null },
     mesActualVsAnterior: {
-      ingresosPct: variacion(actual.ingresos, anterior.ingresos),
+      ingresosPct: parcial ? null : variacion(actual.ingresos, anterior.ingresos),
       visitasPct: variacion(actual.visitas, anterior.visitas),
       sociosActivosPct: variacion(actual.activos, anterior.activos),
       altas: { actual: actual.altas, anterior: anterior.altas },
@@ -140,6 +150,7 @@ function construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFij
       'Los ingresos se cuentan en el mes en que se registro el pago, sin repartir planes de varios meses.',
       'No hay registro de bajas: la fuga se estima con socios que dejaron de venir.',
       'Horarios en hora de Argentina, ultimos 90 dias. Socios activos = con al menos una visita en el mes.',
+  	(desde || hasta) ? 'El administrador filtro el periodo: solo se cuentan altas, visitas y pagos desde ' + (desde ? desde.toISOString().slice(0, 10) : 'el inicio') + ' hasta ' + (hasta ? new Date(hasta.getTime() - DIA_MS).toISOString().slice(0, 10) : 'hoy') + '. Los totales de socios son del dia de hoy.' : 'Sin filtro de fechas.',
     ],
   };
 }
@@ -157,9 +168,24 @@ async function soloAdmin(req, res, next) {
   }
 }
 
-async function cargarEstadisticas(gimnasioId) {
+function filtroDe(o) {
+  const ok = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+  const f = {};
+  if (o && ok(o.desde)) f.desde = new Date(o.desde + 'T03:00:00.000Z');
+  if (o && ok(o.hasta)) f.hasta = new Date(new Date(o.hasta + 'T03:00:00.000Z').getTime() + DIA_MS);
+  return f;
+}
+
+async function cargarEstadisticas(gimnasioId, filtro) {
+  const fl = filtro || {};
   const ahora = new Date();
-  const meses = ultimosMeses(12, ahora);
+  let mesesN = 12;
+  if (fl.desde) {
+	const l0 = local(ahora);
+	const l1 = local(fl.desde);
+	mesesN = Math.min(24, Math.max(12, (l0.getUTCFullYear() - l1.getUTCFullYear()) * 12 + l0.getUTCMonth() - l1.getUTCMonth() + 1));
+  }
+  const meses = ultimosMeses(mesesN, ahora);
   const inicio = new Date(meses[0] + '-01T03:00:00.000Z');
   const [socios, asistencias, pagos, gimnasio, fin] = await Promise.all([
     prisma.usuario.findMany({
@@ -177,14 +203,14 @@ async function cargarEstadisticas(gimnasioId) {
     prisma.gimnasio.findUnique({ where: { id: gimnasioId }, select: { nombre: true, cuota: true } }),
     prisma.gimnasioFinanzas.findUnique({ where: { gimnasioId } }),
   ]);
-  const datos = construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFijos: fin ? fin.gastosFijos : 0, ahora });
+  const datos = construirEstadisticas({ socios, asistencias, pagos, gimnasio, gastosFijos: fin ? fin.gastosFijos : 0, ahora, mesesN, desde: fl.desde || null, hasta: fl.hasta || null });
   datos.gastosFijosCargados = fin ? fin.gastosFijos : 0;
   return datos;
 }
 
 router.get('/', requireAuth, soloAdmin, async (req, res) => {
   try {
-    res.json(await cargarEstadisticas(req.gimnasioId));
+    res.json(await cargarEstadisticas(req.gimnasioId, filtroDe(req.query)));
   } catch (e) {
     console.error('Error estadisticas:', e);
     res.status(500).json({ error: 'No se pudieron calcular las estadisticas' });
@@ -241,7 +267,7 @@ router.post('/consejero', requireAuth, soloAdmin, async (req, res) => {
   }
 
   try {
-    const datos = await cargarEstadisticas(req.gimnasioId);
+    const datos = await cargarEstadisticas(req.gimnasioId, filtroDe(req.body));
     const sistema = PROMPT + '\n\nDATOS REALES DEL GIMNASIO (resumen, sin nombres de socios):\n' + JSON.stringify(datos);
     const key = (process.env.GEMINI_API_KEY || '').trim().replace(/^["']|["']$/g, '');
 
